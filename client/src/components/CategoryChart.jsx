@@ -177,7 +177,7 @@ export default function CategoryChart({
                       type="button"
                       onClick={() => handleOpenEdit(b)}
                       title="Adjust budget limit"
-                      className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-slate-700 transition"
+                      className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-slate-400 hover:text-brand-600 transition rounded-lg hover:bg-slate-100 active:scale-95"
                     >
                       <Sliders className="w-3.5 h-3.5" />
                     </button>

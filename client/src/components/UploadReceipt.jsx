@@ -1,18 +1,21 @@
-import React, { useState, useRef } from 'react';
-import { 
-  UploadCloud, 
-  FileText, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Sparkles, 
-  Loader2, 
-  Eye, 
-  X, 
-  PlusCircle, 
-  Zap, 
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  UploadCloud,
+  FileText,
+  CheckCircle2,
+  AlertTriangle,
+  Sparkles,
+  Loader2,
+  Eye,
+  X,
+  PlusCircle,
+  Zap,
   Receipt as ReceiptIcon,
   Calendar,
-  Tag
+  Tag,
+  Camera,
+  RefreshCw,
+  CameraOff
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { scanReceipt, confirmExpense } from '../api';
@@ -58,6 +61,148 @@ export default function UploadReceipt({
   const [activeImagePreview, setActiveImagePreview] = useState(null);
 
   const fileInputRef = useRef(null);
+
+  // Camera capture state
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState(null);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [facingMode, setFacingMode] = useState('environment'); // 'environment' (back) or 'user' (front)
+  const [shutterFlashing, setShutterFlashing] = useState(false);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const nativeCameraInputRef = useRef(null);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraReady(false);
+  }, []);
+
+  const closeCamera = useCallback(() => {
+    stopCamera();
+    setCameraOpen(false);
+    setCameraError(null);
+  }, [stopCamera]);
+
+  const openCamera = () => {
+    setError(null);
+    setCameraError(null);
+    setCameraReady(false);
+    setCameraOpen(true);
+  };
+
+  const toggleFacingMode = () => {
+    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+  };
+
+  // Start video stream whenever camera is opened or facing mode is changed
+  useEffect(() => {
+    if (!cameraOpen) return;
+    let isMounted = true;
+
+    const startStream = async () => {
+      setCameraReady(false);
+      setCameraError(null);
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setCameraError(
+          'Live camera preview is not supported by your browser or environment. You can still snap a photo using your device camera.'
+        );
+        return;
+      }
+
+      try {
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+        }
+
+        const constraints = {
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        };
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (!isMounted) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          try {
+            await videoRef.current.play();
+          } catch (playErr) {
+            console.warn('Video play warning:', playErr);
+          }
+        }
+        setCameraReady(true);
+      } catch (err) {
+        if (!isMounted) return;
+        console.warn('Camera stream error:', err);
+        const denied = err?.name === 'NotAllowedError' || err?.name === 'SecurityError';
+        setCameraError(
+          denied
+            ? 'Camera permission was denied. Please allow camera permissions in your browser or use the native device camera.'
+            : 'Could not access camera preview. You can use your device camera directly.'
+        );
+      }
+    };
+
+    startStream();
+
+    return () => {
+      isMounted = false;
+      stopCamera();
+    };
+  }, [cameraOpen, facingMode, stopCamera]);
+
+  // Grab the current video frame as a JPEG File and run it through the scanner
+  const capturePhoto = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) {
+      setCameraError('Camera is still initializing. Please wait a moment and try again.');
+      return;
+    }
+
+    setShutterFlashing(true);
+    setTimeout(() => setShutterFlashing(false), 200);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setCameraError('Failed to capture the photo. Please try again.');
+          return;
+        }
+        const file = new File(
+          [blob],
+          `receipt-capture-${Date.now()}.jpg`,
+          { type: 'image/jpeg' }
+        );
+        const objectUrl = URL.createObjectURL(file);
+        closeCamera();
+        processFile(file, objectUrl);
+      },
+      'image/jpeg',
+      0.92
+    );
+  };
 
   const handleDrag = (e) => {
     e.preventDefault();
@@ -250,6 +395,16 @@ export default function UploadReceipt({
           onChange={handleFileChange}
         />
 
+        {/* Direct native camera input fallback for mobile devices */}
+        <input
+          ref={nativeCameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={handleFileChange}
+        />
+
         <div className="flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-4 sm:gap-5 text-left w-full md:w-auto">
             <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-brand-50 to-blue-100/60 border border-brand-200/70 flex items-center justify-center text-brand-600 shadow-sm shrink-0">
@@ -263,7 +418,7 @@ export default function UploadReceipt({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                  Upload Receipt Image
+                  Upload or Snap Receipt
                 </h3>
                 <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200/80 flex items-center gap-1">
                   <Zap className="w-2.5 h-2.5 fill-emerald-600" />
@@ -271,7 +426,7 @@ export default function UploadReceipt({
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-xl">
-                Drag and drop your paper receipt photo here. Auto-sharpened, OCR extracted, and categorized in ~300ms.
+                Take a photo with your camera or drag and drop your receipt. Auto-sharpened, OCR extracted, and categorized in ~300ms.
               </p>
             </div>
           </div>
@@ -280,7 +435,7 @@ export default function UploadReceipt({
             <button
               type="button"
               onClick={() => setShowManualModal(true)}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95"
+              className="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95"
             >
               <PlusCircle className="w-4 h-4 text-slate-500" />
               <span>Manual Entry</span>
@@ -290,10 +445,20 @@ export default function UploadReceipt({
               type="button"
               disabled={loading}
               onClick={() => fileInputRef.current?.click()}
-              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium text-xs sm:text-sm transition-all shadow-sm shadow-blue-500/20 active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs sm:text-sm transition-all shadow-2xs active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              <UploadCloud className="w-4 h-4" />
+              <UploadCloud className="w-4 h-4 text-brand-600" />
               <span>Select Photo</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={openCamera}
+              className="flex-1 sm:flex-none px-4 sm:px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium text-xs sm:text-sm transition-all shadow-sm shadow-blue-500/20 active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              <Camera className="w-4 h-4" />
+              <span>Take Photo</span>
             </button>
           </div>
         </div>
@@ -742,6 +907,184 @@ export default function UploadReceipt({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* LIVE CAMERA CAPTURE VIEWFINDER MODAL */}
+      {/* ======================================================== */}
+      {cameraOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl flex flex-col relative text-white">
+            {/* Modal Header */}
+            <div className="px-5 py-3.5 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/90 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-brand-500/20 border border-brand-500/30 flex items-center justify-center text-brand-400">
+                  <Camera className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                    <span>Take Receipt Photo</span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30">
+                      Live
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Align receipt within the frame and tap capture
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleFacingMode}
+                  title="Switch camera"
+                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition text-xs flex items-center gap-1"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={closeCamera}
+                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Video Viewfinder Area */}
+            <div className="relative bg-black flex items-center justify-center min-h-[320px] sm:min-h-[420px] max-h-[60vh] overflow-hidden">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover"
+              />
+
+              {/* Shutter Flash Animation */}
+              {shutterFlashing && (
+                <div className="absolute inset-0 bg-white pointer-events-none transition-opacity duration-200 z-30" />
+              )}
+
+              {/* Receipt Guide Overlay */}
+              {cameraReady && !cameraError && (
+                <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6 z-10">
+                  {/* Viewfinder frame */}
+                  <div className="w-full h-full border-2 border-brand-500/70 border-dashed rounded-2xl relative shadow-[0_0_0_9999px_rgba(0,0,0,0.35)] flex flex-col justify-between p-3">
+                    {/* Top corner markers */}
+                    <div className="flex justify-between items-start">
+                      <div className="w-5 h-5 border-t-2 border-l-2 border-brand-400 rounded-tl-lg" />
+                      <span className="text-[10px] font-mono tracking-wider uppercase px-2 py-0.5 rounded-full bg-slate-900/80 text-brand-300 border border-brand-500/40 backdrop-blur-xs">
+                        Keep receipt flat & clear
+                      </span>
+                      <div className="w-5 h-5 border-t-2 border-r-2 border-brand-400 rounded-tr-lg" />
+                    </div>
+
+                    {/* Center crosshair / guide hint */}
+                    <div className="text-center">
+                      <p className="text-[11px] font-mono text-white/80 drop-shadow-sm">
+                        Auto-extracts Total, Tax & Merchant
+                      </p>
+                    </div>
+
+                    {/* Bottom corner markers */}
+                    <div className="flex justify-between items-end">
+                      <div className="w-5 h-5 border-b-2 border-l-2 border-brand-400 rounded-bl-lg" />
+                      <div className="w-5 h-5 border-b-2 border-r-2 border-brand-400 rounded-br-lg" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Warming / Loading State */}
+              {!cameraReady && !cameraError && (
+                <div className="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center gap-3 p-6 z-20">
+                  <Loader2 className="w-8 h-8 text-brand-500 animate-spin" />
+                  <p className="text-xs font-mono text-slate-300">
+                    Starting camera stream...
+                  </p>
+                </div>
+              )}
+
+              {/* Camera Error / Permission Fallback */}
+              {cameraError && (
+                <div className="absolute inset-0 bg-slate-900/95 flex flex-col items-center justify-center gap-4 p-6 text-center z-20">
+                  <div className="w-12 h-12 rounded-2xl bg-red-500/20 border border-red-500/30 flex items-center justify-center text-red-400">
+                    <CameraOff className="w-6 h-6" />
+                  </div>
+                  <div className="max-w-xs space-y-1">
+                    <p className="text-sm font-bold text-white">Camera Access Notice</p>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      {cameraError}
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-center gap-2 pt-2 w-full max-w-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeCamera();
+                        nativeCameraInputRef.current?.click();
+                      }}
+                      className="w-full px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition shadow-lg shadow-blue-500/20"
+                    >
+                      <Camera className="w-4 h-4" />
+                      <span>Use Device Camera</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeCamera}
+                      className="w-full px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Shutter & Controls Bar */}
+            <div className="px-6 py-5 bg-slate-950 border-t border-slate-800/80 flex items-center justify-between shrink-0">
+              {/* Native camera fallback button */}
+              <button
+                type="button"
+                onClick={() => {
+                  closeCamera();
+                  nativeCameraInputRef.current?.click();
+                }}
+                className="text-xs text-slate-400 hover:text-slate-200 transition font-medium flex items-center gap-1.5"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Device Camera</span>
+              </button>
+
+              {/* Main Shutter Button */}
+              <button
+                type="button"
+                disabled={!cameraReady || shutterFlashing}
+                onClick={capturePhoto}
+                className="relative group p-1.5 rounded-full border-4 border-slate-700 hover:border-brand-500/80 transition-all active:scale-95 disabled:opacity-40"
+                title="Capture receipt photo"
+              >
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white group-hover:bg-brand-500 transition-colors flex items-center justify-center shadow-lg shadow-white/10">
+                  <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-full border-2 border-slate-900/20 flex items-center justify-center">
+                    <Camera className="w-6 h-6 text-slate-950 group-hover:text-white transition-colors" />
+                  </div>
+                </div>
+              </button>
+
+              {/* Close Button */}
+              <button
+                type="button"
+                onClick={closeCamera}
+                className="text-xs text-slate-400 hover:text-slate-200 transition font-medium"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}

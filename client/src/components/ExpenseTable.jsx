@@ -166,12 +166,15 @@ export default function ExpenseTable({
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] font-mono text-slate-400 mt-0.5 flex items-center gap-2">
+                        <div className="text-[11px] font-mono text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <span>{expense.expense_date}</span>
+                          <span className="sm:hidden px-2 py-0.2 rounded-full text-[10px] font-mono font-medium border bg-slate-50 text-slate-600">
+                            {expense.category}
+                          </span>
                           {expense.notes && (
                             <>
-                              <span>•</span>
-                              <span className="truncate max-w-[140px] sm:max-w-xs text-slate-500 font-sans">
+                              <span className="hidden sm:inline">•</span>
+                              <span className="truncate max-w-[130px] sm:max-w-xs text-slate-500 font-sans">
                                 {expense.notes}
                               </span>
                             </>
@@ -188,24 +191,24 @@ export default function ExpenseTable({
                     </div>
 
                     {/* Right: Amount & Actions */}
-                    <div className="flex items-center gap-4 shrink-0">
+                    <div className="flex items-center gap-3 sm:gap-4 shrink-0">
                       <div className="text-right">
-                        <div className="font-mono font-bold text-base text-slate-900">
-                          {currencySymbol}{parseFloat(expense.total).toFixed(0)}
+                        <div className="font-mono font-bold text-sm sm:text-base text-slate-900">
+                          {currencySymbol}{parseFloat(expense.total).toFixed(2)}
                         </div>
                         {parseFloat(expense.tax || 0) > 0 && (
                           <div className="text-[10px] font-mono text-slate-400">
-                            Tax {currencySymbol}{parseFloat(expense.tax).toFixed(0)}
+                            Tax {currencySymbol}{parseFloat(expense.tax).toFixed(2)}
                           </div>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-0.5 sm:gap-1">
                         <button
                           type="button"
                           onClick={(e) => handleDelete(expense.id, e)}
                           title="Delete expense"
-                          className="p-1.5 text-slate-300 hover:text-red-600 rounded-lg hover:bg-red-50 transition"
+                          className="p-2 text-slate-300 hover:text-red-600 rounded-lg hover:bg-red-50 transition active:scale-95"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
