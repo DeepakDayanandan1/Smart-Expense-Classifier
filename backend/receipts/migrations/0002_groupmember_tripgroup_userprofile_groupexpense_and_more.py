@@ -12,20 +12,6 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.CreateModel(
-            name='GroupMember',
-            fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('name', models.CharField(max_length=120)),
-                ('contact', models.CharField(blank=True, default='', max_length=150)),
-                ('is_self', models.BooleanField(default=False)),
-                ('created_at', models.DateTimeField(auto_now_add=True)),
-            ],
-            options={
-                'db_table': 'group_members',
-                'ordering': ['id'],
-            },
-        ),
-        migrations.CreateModel(
             name='TripGroup',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -37,6 +23,21 @@ class Migration(migrations.Migration):
             options={
                 'db_table': 'trip_groups',
                 'ordering': ['-created_at', '-id'],
+            },
+        ),
+        migrations.CreateModel(
+            name='GroupMember',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('name', models.CharField(max_length=120)),
+                ('contact', models.CharField(blank=True, default='', max_length=150)),
+                ('is_self', models.BooleanField(default=False)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('group', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='members', to='receipts.tripgroup')),
+            ],
+            options={
+                'db_table': 'group_members',
+                'ordering': ['id'],
             },
         ),
         migrations.CreateModel(
@@ -92,10 +93,5 @@ class Migration(migrations.Migration):
                 'db_table': 'expense_splits',
                 'ordering': ['id'],
             },
-        ),
-        migrations.AddField(
-            model_name='groupmember',
-            name='group',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='members', to='receipts.tripgroup'),
         ),
     ]

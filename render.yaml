@@ -12,7 +12,7 @@ services:
       - key: DJANGO_DEBUG
         value: "False"
       - key: ENABLE_HTTPS_SECURITY
-        value: "False"
+        value: "True"
       - key: CORS_ALLOW_VERCEL_PREVIEWS
         value: "True"
       - key: DJANGO_SECRET_KEY
