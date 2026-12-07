@@ -291,10 +291,10 @@ def classify_receipt(raw_text: str, candidate_amounts: Optional[List[float]] = N
     candidate_amounts = candidate_amounts or []
     prompt = _build_prompt(raw_text, candidate_amounts)
 
-    # 1. PRIMARY: Groq LPU
+    # 1. PRIMARY: Groq LPU (with strict 15s timeout so slow requests never hang threads)
     groq_key = getattr(settings, 'GROQ_API_KEY', '')
     if groq_key and groq_key.startswith('gsk_'):
-        groq_client = Groq(api_key=groq_key)
+        groq_client = Groq(api_key=groq_key, timeout=15.0)
         for model in ('openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'):
             try:
                 print(f'[LLM] PRIMARY: Calling Groq ({model})...')
@@ -311,10 +311,13 @@ def classify_receipt(raw_text: str, candidate_amounts: Optional[List[float]] = N
             except Exception as exc:
                 print(f'[LLM] Groq {model} failed ({str(exc)[:80]}), trying next...')
 
-    # 2. BACKUP: Google Gemini Flash
+    # 2. BACKUP: Google Gemini Flash (with 15s timeout)
     gemini_key = getattr(settings, 'GEMINI_API_KEY', '')
     if gemini_key and gemini_key != 'YOUR_GEMINI_API_KEY':
-        gemini_client = genai.Client(api_key=gemini_key)
+        gemini_client = genai.Client(
+            api_key=gemini_key,
+            http_options=genai_types.HttpOptions(timeout=15000),
+        )
         for model_name in ('gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-2.5-pro'):
             try:
                 print(f'[LLM] BACKUP: Calling Gemini ({model_name})...')

@@ -1,4 +1,4 @@
-"""Cross-platform production WSGI server launcher (Waitress on Windows, Gunicorn hint on Linux)."""
+"""Cross-platform production WSGI server launcher tuned for concurrent multi-user traffic."""
 import os
 from dotenv import load_dotenv
 
@@ -12,6 +12,15 @@ if __name__ == '__main__':
     port = int(os.getenv('PORT', '5001'))
     host = os.getenv('HOST', '0.0.0.0')
     print('=======================================================')
-    print(f'Smart Expense Classifier (Django Production) on http://localhost:{port}')
+    print(f'Finora (Django Production) on http://localhost:{port}')
+    print('Threads: 16 | Max Connections: 200 | SQLite WAL Enabled')
     print('=======================================================')
-    serve(application, host=host, port=port, threads=6)
+    serve(
+        application,
+        host=host,
+        port=port,
+        threads=16,
+        connection_limit=200,
+        channel_timeout=60,
+        backlog=1024,
+    )

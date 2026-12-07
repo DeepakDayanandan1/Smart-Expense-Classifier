@@ -1,8 +1,9 @@
 """
 OpenCV Image Preprocessing + RapidOCR Extraction Service.
-Mitigates blurry, skewed, or unevenly lit mobile/camera receipt photos before OCR.
+Thread-safe and concurrency-bounded so multiple simultaneous users never overload memory or crash.
 """
 import re
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -12,21 +13,26 @@ import numpy as np
 from rapidocr_onnxruntime import RapidOCR
 
 _ocr_engine: Optional[RapidOCR] = None
+_engine_lock = threading.Lock()
+# Cap concurrent heavy OCR inferences to 3 so 5-20+ concurrent requests queue cleanly instead of OOMing
+_ocr_semaphore = threading.BoundedSemaphore(value=3)
 
 
 def get_ocr_engine() -> RapidOCR:
-    """Lazy-load a singleton RapidOCR instance so ONNX models load only once."""
+    """Thread-safe singleton RapidOCR loader."""
     global _ocr_engine
     if _ocr_engine is None:
-        _ocr_engine = RapidOCR()
+        with _engine_lock:
+            if _ocr_engine is None:
+                _ocr_engine = RapidOCR()
     return _ocr_engine
 
 
 def preprocess_image_opencv(image_path: str) -> np.ndarray:
     """
     Preprocess a receipt image using OpenCV:
-    1. Upscale low-resolution photos (<1400px wide) using bicubic interpolation.
-    2. Convert to grayscale and smooth thermal/paper noise with bilateral filtering.
+    1. Upscale low-resolution photos (<1400px wide) or downscale huge photos (>2400px).
+    2. Convert to grayscale and smooth paper grain with bilateral filtering.
     3. Normalize uneven camera lighting/shadows using CLAHE.
     4. Crisp text edges with an unsharp mask.
     """
@@ -39,8 +45,8 @@ def preprocess_image_opencv(image_path: str) -> np.ndarray:
     if width < 1400:
         scale = 1800.0 / float(width)
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-    elif width > 2800:
-        scale = 2200.0 / float(width)
+    elif width > 2400:
+        scale = 2000.0 / float(width)
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
 
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
@@ -52,16 +58,11 @@ def preprocess_image_opencv(image_path: str) -> np.ndarray:
     blurred = cv2.GaussianBlur(contrasted, (0, 0), sigmaX=2.0)
     sharpened = cv2.addWeighted(contrasted, 1.4, blurred, -0.4, 0)
 
-    # Convert back to 3-channel RGB array for RapidOCR compatibility
     return cv2.cvtColor(sharpened, cv2.COLOR_GRAY2BGR)
 
 
 def _group_ocr_lines(detections: List[Any]) -> str:
-    """
-    Group OCR bounding boxes that sit on the same horizontal row so tabular
-    receipt columns (e.g. 'Grand Total   ₹380.00' or 'CGST@2.5  2.5%  9.05')
-    stay intact on a single line.
-    """
+    """Group OCR boxes sitting on the same horizontal row to preserve receipt columns."""
     if not detections:
         return ''
 
@@ -100,10 +101,7 @@ def _group_ocr_lines(detections: List[Any]) -> str:
 
 
 def extract_amounts_from_ocr(text: str) -> List[float]:
-    """
-    Extract unique positive numeric amounts from raw OCR text for hallucination
-    cross-checking against the LLM total.
-    """
+    """Extract unique positive numeric amounts from raw OCR text for total cross-checking."""
     if not text:
         return []
 
@@ -125,16 +123,25 @@ def extract_amounts_from_ocr(text: str) -> List[float]:
 
 
 def perform_ocr(image_path: str) -> Dict[str, Any]:
-    """Run OpenCV preprocessing + RapidOCR on the receipt image."""
+    """Run OpenCV preprocessing + RapidOCR safely under a concurrency semaphore."""
     start = time.time()
     path_str = str(Path(image_path))
+
+    acquired = _ocr_semaphore.acquire(timeout=45)
+    if not acquired:
+        return {
+            'success': False,
+            'error': 'Receipt scanner is currently busy. Please retry in a few seconds.',
+            'rawText': '',
+            'confidence': 0.0,
+            'candidateAmounts': [],
+        }
 
     try:
         processed_img = preprocess_image_opencv(path_str)
         engine = get_ocr_engine()
         result, _ = engine(processed_img)
 
-        # Fallback to original image if preprocessed yield is empty
         if not result:
             result, _ = engine(path_str)
 
@@ -170,3 +177,5 @@ def perform_ocr(image_path: str) -> Dict[str, Any]:
             'confidence': 0.0,
             'candidateAmounts': [],
         }
+    finally:
+        _ocr_semaphore.release()

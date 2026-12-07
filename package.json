@@ -1,7 +1,7 @@
 {
-  "name": "smart-expense-classifier",
+  "name": "finora",
   "version": "2.0.0",
-  "description": "Smart Expense Classifier + Receipt Scanner (React, Django REST Framework, OpenCV, RapidOCR, Groq & Gemini, PostgreSQL/SQLite)",
+  "description": "Finora — A Smarter Era of Money Management. Every Expense, Under Control. (React, Django REST Framework, OpenCV, RapidOCR, Groq & Gemini)",
   "scripts": {
     "dev:backend": "cd backend && python manage.py runserver 5001",
     "dev:frontend": "cd frontend && npm run dev",

@@ -1,5 +1,10 @@
 from django.contrib import admin
-from .models import Expense, Budget
+from .models import Budget, Expense, ExpenseSplit, GroupExpense, GroupMember, TripGroup, UserProfile
+
+
+@admin.register(UserProfile)
+class UserProfileAdmin(admin.ModelAdmin):
+    list_display = ('id', 'full_name', 'email', 'payment_handle', 'default_currency', 'is_active')
 
 
 @admin.register(Expense)
@@ -14,3 +19,23 @@ class ExpenseAdmin(admin.ModelAdmin):
 class BudgetAdmin(admin.ModelAdmin):
     list_display = ('category', 'monthly_limit', 'alert_threshold', 'updated_at')
     search_fields = ('category',)
+
+
+@admin.register(TripGroup)
+class TripGroupAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'currency', 'created_at')
+
+
+@admin.register(GroupMember)
+class GroupMemberAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'group', 'is_self')
+
+
+@admin.register(GroupExpense)
+class GroupExpenseAdmin(admin.ModelAdmin):
+    list_display = ('id', 'title', 'group', 'total', 'paid_by', 'split_type', 'is_settlement', 'expense_date')
+
+
+@admin.register(ExpenseSplit)
+class ExpenseSplitAdmin(admin.ModelAdmin):
+    list_display = ('id', 'group_expense', 'member', 'owed_amount')

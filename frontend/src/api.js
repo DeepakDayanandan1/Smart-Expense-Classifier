@@ -1,9 +1,6 @@
 const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const API_BASE = `${API_ORIGIN}/api/receipts`;
 
-/**
- * Resolve uploaded/sample image URLs cleanly across Vite proxy & cross-origin prod setups
- */
 export function resolveMediaUrl(path) {
   if (!path) return path;
   if (/^(https?:|blob:|data:)/i.test(path)) return path;
@@ -14,127 +11,201 @@ export function getExportCsvUrl() {
   return `${API_BASE}/export-csv`;
 }
 
+async function requestJson(url, options = {}) {
+  const res = await fetch(url, { credentials: 'include', ...options });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || data.message || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
 /**
- * Fetch expenses list and category breakdown stats
+ * Resize overly large phone camera photos (>1800px) on the client before upload
+ * so multi-user concurrent uploads stay light, fast, and never overload the server.
  */
+export async function compressReceiptImage(file, maxDimension = 1800) {
+  if (!file || !file.type?.startsWith('image/') || file.size < 1.2 * 1024 * 1024) {
+    return file;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width <= maxDimension && height <= maxDimension) {
+        resolve(file);
+        return;
+      }
+      const scale = Math.min(maxDimension / width, maxDimension / height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            resolve(file);
+            return;
+          }
+          resolve(new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' }));
+        },
+        'image/jpeg',
+        0.88
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+
+// ========================================================
+// EXPENSES & RECEIPT SCANNING
+// ========================================================
 export async function getExpenses({ category, search, limit = 100 } = {}) {
   const params = new URLSearchParams();
   if (category && category !== 'All') params.append('category', category);
   if (search) params.append('search', search);
   if (limit) params.append('limit', limit);
-
-  const res = await fetch(`${API_BASE}/expenses?${params.toString()}`, {
-    credentials: 'include'
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || err.error || 'Failed to fetch expenses');
-  }
-  return res.json();
+  return requestJson(`${API_BASE}/expenses?${params.toString()}`);
 }
 
-/**
- * Scan receipt image: OpenCV + RapidOCR + Groq/Gemini LLM Classification
- * Returns candidate extraction for review
- */
 export async function scanReceipt(formDataOrBody, isSample = false) {
   const options = isSample
     ? {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify(formDataOrBody)
       }
     : {
         method: 'POST',
-        credentials: 'include',
         body: formDataOrBody
       };
-
-  const res = await fetch(`${API_BASE}/scan`, options);
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || err.error || 'Receipt scanning failed');
-  }
-  return res.json();
+  return requestJson(`${API_BASE}/scan`, options);
 }
 
-/**
- * Confirm and save reviewed expense to Database
- */
 export async function confirmExpense(expenseData) {
-  const res = await fetch(`${API_BASE}/confirm`, {
+  return requestJson(`${API_BASE}/confirm`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
     body: JSON.stringify(expenseData)
   });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || err.error || 'Failed to save expense');
-  }
-  return res.json();
 }
 
-/**
- * Delete expense
- */
 export async function deleteExpense(id) {
-  const res = await fetch(`${API_BASE}/expenses/${id}`, {
-    method: 'DELETE',
-    credentials: 'include'
-  });
-  if (!res.ok) throw new Error('Failed to delete expense');
-  return res.json();
+  return requestJson(`${API_BASE}/expenses/${id}`, { method: 'DELETE' });
 }
 
-/**
- * Update expense
- */
 export async function updateExpense(id, updatedData) {
-  const res = await fetch(`${API_BASE}/expenses/${id}`, {
+  return requestJson(`${API_BASE}/expenses/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
     body: JSON.stringify(updatedData)
   });
-  if (!res.ok) throw new Error('Failed to update expense');
-  return res.json();
 }
 
-/**
- * Fetch category budgets
- */
+// ========================================================
+// BUDGETS & HEALTH
+// ========================================================
 export async function getBudgets() {
-  const res = await fetch(`${API_BASE}/budgets`, {
-    credentials: 'include'
-  });
-  if (!res.ok) throw new Error('Failed to fetch budgets');
-  return res.json();
+  return requestJson(`${API_BASE}/budgets`);
 }
 
-/**
- * Update a category budget limit
- */
 export async function updateBudget(category, monthly_limit, alert_threshold = 80) {
-  const res = await fetch(`${API_BASE}/budgets/${encodeURIComponent(category)}`, {
+  return requestJson(`${API_BASE}/budgets/${encodeURIComponent(category)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
     body: JSON.stringify({ monthly_limit, alert_threshold })
   });
-  if (!res.ok) throw new Error('Failed to update budget');
-  return res.json();
 }
 
-/**
- * System health
- */
 export async function getSystemHealth() {
-  const res = await fetch(`${API_ORIGIN}/api/health`, {
-    credentials: 'include'
+  return requestJson(`${API_ORIGIN}/api/health`);
+}
+
+// ========================================================
+// USER PROFILES
+// ========================================================
+export async function getProfiles() {
+  return requestJson(`${API_BASE}/profiles`);
+}
+
+export async function createProfile(profileData) {
+  return requestJson(`${API_BASE}/profiles`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profileData)
   });
-  if (!res.ok) throw new Error('System health check failed');
-  return res.json();
+}
+
+export async function updateProfile(id, profileData) {
+  return requestJson(`${API_BASE}/profiles/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profileData)
+  });
+}
+
+export async function deleteProfile(id) {
+  return requestJson(`${API_BASE}/profiles/${id}`, { method: 'DELETE' });
+}
+
+// ========================================================
+// TRIP GROUPS & BILL SPLITTING
+// ========================================================
+export async function getTripGroups() {
+  return requestJson(`${API_BASE}/groups`);
+}
+
+export async function createTripGroup(groupData) {
+  return requestJson(`${API_BASE}/groups`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(groupData)
+  });
+}
+
+export async function getTripGroupDetail(groupId) {
+  return requestJson(`${API_BASE}/groups/${groupId}`);
+}
+
+export async function deleteTripGroup(groupId) {
+  return requestJson(`${API_BASE}/groups/${groupId}`, { method: 'DELETE' });
+}
+
+export async function addGroupMembers(groupId, members) {
+  return requestJson(`${API_BASE}/groups/${groupId}/members`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ members })
+  });
+}
+
+export async function deleteGroupMember(groupId, memberId) {
+  return requestJson(`${API_BASE}/groups/${groupId}/members/${memberId}`, { method: 'DELETE' });
+}
+
+export async function addGroupExpense(groupId, expenseData) {
+  return requestJson(`${API_BASE}/groups/${groupId}/expenses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(expenseData)
+  });
+}
+
+export async function deleteGroupExpense(groupId, expId) {
+  return requestJson(`${API_BASE}/groups/${groupId}/expenses/${expId}`, { method: 'DELETE' });
+}
+
+export async function settleGroupBalance(groupId, settleData) {
+  return requestJson(`${API_BASE}/groups/${groupId}/settle`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settleData)
+  });
 }
