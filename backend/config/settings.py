@@ -72,13 +72,43 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
-# Database: PostgreSQL via DATABASE_URL or zero-config SQLite fallback
+# Database: Supports MySQL, PostgreSQL (via DATABASE_URL or MYSQL_* vars), or SQLite fallback
 DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+MYSQL_DATABASE = os.getenv('MYSQL_DATABASE', '').strip()
+
 if DATABASE_URL:
+    db_cfg = dj_database_url.parse(DATABASE_URL, conn_max_age=600)
+    engine = db_cfg.get('ENGINE', '')
+    if 'mysql' in engine:
+        ACTIVE_DATABASE_TYPE = 'mysql'
+        db_cfg.setdefault('OPTIONS', {})
+        db_cfg['OPTIONS'].setdefault('charset', 'utf8mb4')
+        db_cfg['OPTIONS'].setdefault('init_command', "SET sql_mode='STRICT_TRANS_TABLES'")
+    elif 'postgres' in engine:
+        ACTIVE_DATABASE_TYPE = 'postgresql'
+        if not DEBUG:
+            db_cfg.setdefault('OPTIONS', {})
+            db_cfg['OPTIONS'].setdefault('sslmode', 'require')
+    else:
+        ACTIVE_DATABASE_TYPE = 'sqlite'
+    DATABASES = {'default': db_cfg}
+elif MYSQL_DATABASE:
     DATABASES = {
-        'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600, ssl_require=not DEBUG)
+        'default': {
+            'ENGINE': 'django.db.backends.mysql',
+            'NAME': MYSQL_DATABASE,
+            'USER': os.getenv('MYSQL_USER', 'root'),
+            'PASSWORD': os.getenv('MYSQL_PASSWORD', ''),
+            'HOST': os.getenv('MYSQL_HOST', '127.0.0.1'),
+            'PORT': os.getenv('MYSQL_PORT', '3306'),
+            'CONN_MAX_AGE': 600,
+            'OPTIONS': {
+                'charset': 'utf8mb4',
+                'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
+            },
+        }
     }
-    ACTIVE_DATABASE_TYPE = 'postgresql'
+    ACTIVE_DATABASE_TYPE = 'mysql'
 else:
     DATABASES = {
         'default': {
@@ -187,6 +217,7 @@ SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 
 if not DEBUG and os.getenv('ENABLE_HTTPS_SECURITY', 'False').lower() in ('1', 'true', 'yes'):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

@@ -67,10 +67,9 @@ AI / LLM Pipeline   Groq SDK (openai/gpt-oss-120b)     Ultra-fast primary LPU
                     Pydantic v2                        offline fallback + strict
                                                        JSON schema validation.
 
-Database            Django ORM with SQLite (WAL mode)  Zero-config local DB with
-                    or PostgreSQL via DATABASE_URL     WAL concurrency; instant
-                    (psycopg2-binary + dj-database-url) switch to PostgreSQL in
-                                                       cloud production.
+Database            Django ORM with MySQL (PyMySQL),    Zero-config local SQLite;
+                    SQLite (WAL mode), or PostgreSQL   instant switch to MySQL
+                    (DATABASE_URL or MYSQL_* env)      or PostgreSQL via env vars.
 
 CORS & Security     django-cors-headers                Clean preflight & credential
                     Stateless DRF REST endpoints       support across dev (:5173)
@@ -379,7 +378,12 @@ Required / Optional Environment Variables (`backend/.env`):
   ENABLE_HTTPS_SECURITY=False                # Set True behind HTTPS reverse proxy
   GROQ_API_KEY=gsk_...
   GEMINI_API_KEY=...
-  DATABASE_URL=                              # Optional postgresql://... URL
+  DATABASE_URL=                              # Optional mysql://... or postgresql://... URL
+  MYSQL_DATABASE=                            # Optional individual MySQL config (if no DATABASE_URL)
+  MYSQL_USER=root
+  MYSQL_PASSWORD=
+  MYSQL_HOST=127.0.0.1
+  MYSQL_PORT=3306
 
 Local Development:
   Terminal 1: cd backend && python manage.py runserver 5001

@@ -2,7 +2,7 @@
 
 **Every Expense, Under Control.**
 
-An AI-powered personal expense tracker, receipt scanner, and group trip bill-splitter built with **React**, **Django REST Framework**, **OpenCV + RapidOCR**, **Groq LPUs**, and **Google Gemini** — all in one platform.
+An AI-powered personal expense tracker, receipt scanner, and group trip bill-splitter built with **React**, **Django REST Framework**, **OpenCV + RapidOCR**, **Groq LPUs**, **Google Gemini**, and **MySQL  ** — all in one platform.
 
 Capture paper receipts with your camera or upload an image, extract structured expense data with OCR cross-checking, track category budgets, manage user profiles, and split trip bills fairly across groups.
 
@@ -48,7 +48,7 @@ Capture paper receipts with your camera or upload an image, extract structured e
 | **Frontend** | React 18, Vite 6, Tailwind CSS 3, Recharts, Lucide Icons |
 | **Backend** | Python 3.13, Django 5.2, Django REST Framework, Waitress / Gunicorn, WhiteNoise |
 | **Image & OCR** | OpenCV (`opencv-python-headless`), NumPy, RapidOCR (`rapidocr-onnxruntime`) |
-| **Database** | Django ORM — SQLite (WAL mode) / PostgreSQL (`psycopg2` + `dj-database-url`) |
+| **Database** | Django ORM — MySQL (`PyMySQL`), SQLite (WAL mode), or PostgreSQL (`psycopg2`) |
 | **AI / LLM** | Groq (`openai/gpt-oss-120b`), Google Gemini (`google-genai`), Pydantic |
 | **CORS & Privacy** | `django-cors-headers`, Custom Cookie Consent Manager |
 
