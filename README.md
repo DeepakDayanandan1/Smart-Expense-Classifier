@@ -1,123 +1,83 @@
-# Finora — A Smarter Era of Money Management
+# 🧭 Finora — A Smarter Era of Money Management
 
-> **Every Expense, Under Control.**
+**Every Expense, Under Control.**
 
-**Finora** is a full-stack personal expense tracker, receipt scanner, and group trip bill-splitter built with **React 18**, **Django 5 + Django REST Framework**, **OpenCV + RapidOCR**, **Groq LPUs**, **Google Gemini Flash**, and **SQLite (WAL) / PostgreSQL**.
+An AI-powered personal expense tracker, receipt scanner, and group trip bill-splitter built with **React**, **Django REST Framework**, **OpenCV + RapidOCR**, **Groq LPUs**, and **Google Gemini** — all in one platform.
 
----
+Capture paper receipts with your camera or upload an image, extract structured expense data with OCR cross-checking, track category budgets, manage user profiles, and split trip bills fairly across groups.
 
-## Key Features
-
-- **Classic, Refined Interface**: Warm ivory (`#FAF8F4`), deep midnight ink (`#182230`), and antique gold (`#B5893D`) palette with `Playfair Display`, `DM Sans`, and `JetBrains Mono` (`tabular-nums`).
-- **Receipt Capture & Upload**: Snap live photos via device camera (`Take Photo`), drag-and-drop images, or add expenses manually. Client-side compression keeps concurrent uploads fast.
-- **OpenCV + RapidOCR Pipeline**: `backend/receipts/services/ocr.py` upscales low-res photos, applies grayscale, bilateral denoising, CLAHE shadow normalization, and unsharp-mask sharpening before extracting aligned receipt text.
-- **3-Tier AI Extraction & Cross-Check**: `backend/receipts/services/classifier.py` uses **Groq (`openai/gpt-oss-120b`)** as primary, **Gemini Flash** as backup, and a **Smart Heuristic Engine** offline fallback, validating totals against OCR numbers before saving.
-- **User Profiles**: Create, edit, and switch personal profiles (name, email, UPI/payment handle, default currency, monthly budget goal, avatar color).
-- **Trip Groups & Equal / Custom Bill Splitting**:
-  - Create trip groups (e.g., *Goa Weekend*, *Team Dinner*).
-  - Manually add any number of members (single or comma-separated bulk entry, or 1-click from your profile).
-  - Add trip bills manually or by scanning a receipt, and split **equally** (with exact cent/paise rounding) or by **custom amounts**.
-  - View live member balances (`Paid`, `Share`, `Net`) and minimum-transfer **Suggested Settlements** with 1-click **Settle**.
-- **Built for 5+ Concurrent Users**: SQLite WAL mode (`busy_timeout=30s`), atomic DB transactions, bounded OCR semaphore, strict 15s LLM timeouts, and Waitress 16-thread production serving prevent hangs, locks, or crashes.
-- **Privacy & Cookie Consent**: Built-in Cookie Preferences banner & footer settings respecting Essential, Preferences, and Diagnostics consent.
+📖 **Full Technical Documentation & Tech Stack Rationale:** [PROJECT_DOCUMENTATION.txt](PROJECT_DOCUMENTATION.txt)
 
 ---
 
-## Tech Stack
+## ✨ Features
+
+### 📸 Receipt Scanner & Camera Capture
+- Capture bills live using your device camera (`Take Photo`), drag-and-drop receipt images, or log entries manually
+- Automatic client-side image compression for large mobile photos before upload
+- **OpenCV** preprocessing pipeline: bicubic upscaling, grayscale conversion, bilateral denoising, CLAHE shadow normalization, and unsharp-mask sharpening
+- **RapidOCR** text extraction with horizontal row grouping to preserve receipt column alignment
+
+### 🧠 AI Classifier & OCR Cross-Check
+- 3-tier extraction pipeline validated with **Pydantic**:
+  1. **Primary:** Groq API (`openai/gpt-oss-120b` with fallback models)
+  2. **Backup:** Google Gemini Flash (`google-genai` SDK)
+  3. **Safety Net:** Offline Smart Heuristic parser (works without internet)
+- Cross-checks LLM-extracted totals against OCR candidate numbers to prevent hallucinations
+- Interactive **Review Extracted Receipt** modal to inspect raw OCR text and edit fields before saving
+
+### ✈️ Trip Planning & Equal Bill Splits
+- Create trip or group spaces (e.g., road trips, dinners, shared stays)
+- Manually add members individually or in bulk (comma-separated) plus 1-click "Add Me" from your active profile
+- Add trip bills manually or by scanning a receipt image
+- Split bills **equally** (with exact cent/paise rounding) or by **custom amounts** across selected members
+- Live **Member Balances** (`Paid`, `Share`, `Net`) and minimum-transfer **Suggested Settlements** with 1-click settle-up
+
+### 👤 Profiles, Budgets & Reliability
+- Create, edit, and switch personal profiles with name, email, UPI/payment handle, default currency (`₹`, `$`, `€`, `£`), monthly budget goal, and avatar color
+- Interactive Recharts category donut breakdown, editable monthly category limits, search/filter ledger, and one-click CSV export (`finora-expenses.csv`)
+- Built-in **Cookie Preferences** banner & footer manager (Essential, Preferences, Diagnostics)
+- Multi-user ready: SQLite WAL mode (`busy_timeout=30s`), atomic DB transactions, bounded OCR concurrency, 15s LLM timeouts, Waitress 16-thread production serving, and configured CORS
+
+---
+
+## 🛠️ Tech Stack
 
 | Layer | Technology |
 | :--- | :--- |
-| **Frontend** | React 18, Vite, Tailwind CSS, Recharts, Lucide Icons |
-| **Backend API** | Python 3, Django 5, Django REST Framework, `django-cors-headers` |
-| **Image Preprocessing** | OpenCV (`opencv-python-headless`) + NumPy |
-| **OCR Engine** | RapidOCR (`rapidocr-onnxruntime`) |
-| **AI / LLM** | Groq SDK (`groq`), Google GenAI SDK (`google-genai`), Pydantic |
-| **Database** | Django ORM — SQLite (WAL mode) or PostgreSQL via `DATABASE_URL` |
-| **Production Serving** | WhiteNoise + Waitress (Windows, 16 threads) / Gunicorn (Linux) |
+| **Frontend** | React 18, Vite 6, Tailwind CSS 3, Recharts, Lucide Icons |
+| **Backend** | Python 3.13, Django 5.2, Django REST Framework, Waitress / Gunicorn, WhiteNoise |
+| **Image & OCR** | OpenCV (`opencv-python-headless`), NumPy, RapidOCR (`rapidocr-onnxruntime`) |
+| **Database** | Django ORM — SQLite (WAL mode) / PostgreSQL (`psycopg2` + `dj-database-url`) |
+| **AI / LLM** | Groq (`openai/gpt-oss-120b`), Google Gemini (`google-genai`), Pydantic |
+| **CORS & Privacy** | `django-cors-headers`, Custom Cookie Consent Manager |
 
 ---
 
-## Project Structure
-
-```text
-Smart Expense Classifier/
-├── backend/
-│   ├── config/
-│   │   ├── settings.py          # Django settings, SQLite WAL / Postgres, CORS, WhiteNoise
-│   │   ├── urls.py              # API, media (/uploads, /samples), and SPA routes
-│   │   ├── wsgi.py / asgi.py
-│   ├── receipts/
-│   │   ├── services/
-│   │   │   ├── ocr.py           # Thread-safe OpenCV + RapidOCR (bounded concurrency)
-│   │   │   └── classifier.py    # Groq -> Gemini -> Heuristic + Pydantic cross-check
-│   │   ├── models.py            # UserProfile, Expense, Budget, TripGroup, GroupMember, GroupExpense, ExpenseSplit
-│   │   ├── serializers.py       # DRF validation
-│   │   ├── views.py             # Receipts, Budgets, Profiles, Trip Groups & Settlements
-│   │   ├── urls.py
-│   │   └── admin.py
-│   ├── samples/                 # Built-in sample receipt
-│   ├── uploads/                 # Stored receipt images (gitignored)
-│   ├── .env.example             # Environment variable template
-│   ├── manage.py
-│   ├── run_prod.py              # Waitress multi-threaded production server
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── CategoryChart.jsx
-│   │   │   ├── CookieConsent.jsx
-│   │   │   ├── ErrorBoundary.jsx
-│   │   │   ├── ExpenseTable.jsx
-│   │   │   ├── Footer.jsx
-│   │   │   ├── Header.jsx
-│   │   │   ├── ProfileModal.jsx
-│   │   │   ├── TripGroups.jsx
-│   │   │   └── UploadReceipt.jsx
-│   │   ├── pages/Dashboard.jsx
-│   │   ├── api.js
-│   │   └── App.jsx
-│   ├── vite.config.js
-│   └── package.json
-├── package.json
-└── README.md
-```
-
----
-
-## How to Run
-
-### Option 1: Production Mode (Single Server)
+## 🚀 Quick Start
 
 ```bash
-# 1. Install backend dependencies & migrate
+# 1. Backend setup
 cd backend
 pip install -r requirements.txt
+cp .env.example .env    # Add GROQ_API_KEY and/or GEMINI_API_KEY
 python manage.py migrate
 
-# 2. Install frontend dependencies, build bundle, & collect static files
+# 2. Frontend setup & production build
 cd ../frontend
 npm install
 cd ..
 npm run build
 
-# 3. Start production server (http://localhost:5001)
+# 3. Run production server (http://localhost:5001)
 npm start
 ```
 
-### Option 2: Development Mode (Hot Reload)
+For development hot-reload, run `npm run dev:backend` (`:5001`) and `npm run dev:frontend` (`:5173`) in two terminals.
 
-Run two terminals from the project root:
+---
 
-```bash
-# Terminal 1 — Django API (http://localhost:5001)
-cd backend
-python manage.py runserver 5001
-```
+## 👤 Author
 
-```bash
-# Terminal 2 — React + Vite Frontend (http://localhost:5173)
-cd frontend
-npm run dev
-```
-
-Open `http://localhost:5173`. Vite proxies `/api`, `/uploads`, and `/samples` to `http://127.0.0.1:5001`, and `django-cors-headers` handles cross-origin requests.
+**Deepak Dayanandan**  
+GitHub: [@DeepakDayanandan1](https://github.com/DeepakDayanandan1)

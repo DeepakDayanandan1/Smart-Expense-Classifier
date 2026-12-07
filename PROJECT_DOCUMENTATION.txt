@@ -1,0 +1,394 @@
+================================================================================
+FINORA — A SMARTER ERA OF MONEY MANAGEMENT
+Every Expense, Under Control.
+COMPLETE PROJECT DOCUMENTATION & TECHNICAL REFERENCE
+================================================================================
+
+Author: Deepak Dayanandan (https://github.com/DeepakDayanandan1)
+Version: 2.0.0
+
+
+--------------------------------------------------------------------------------
+1. PROJECT OVERVIEW & PROBLEM STATEMENT
+--------------------------------------------------------------------------------
+Finora is a full-stack personal expense tracker, AI-powered receipt scanner,
+budget monitor, and shared trip bill-splitting web application.
+
+Problem Solved:
+  1. Manual Data Entry Fatigue: Typing merchant names, dates, tax splits, and
+     categories from paper receipts is tedious and error-prone.
+  2. Unreliable Raw OCR / LLM Hallucinations: Blurry phone photos yield noisy
+     OCR text, while LLMs can occasionally misread or hallucinate totals.
+  3. Fragmented Group Trip Accounting: Splitting shared trip or dinner bills
+     across 5-20+ people manually leads to spreadsheet mistakes and messy
+     reimbursements.
+
+Finora Solution:
+  - Snap a receipt live via device camera or upload an image (plus manual entry).
+  - Clean the receipt image with OpenCV, extract aligned text rows with
+    RapidOCR, and parse clean structured JSON using Groq / Gemini / Heuristic
+    with Pydantic validation.
+  - Cross-check extracted totals against OCR candidate numbers and present a
+    Review Screen before saving to the database.
+  - Track spending against monthly category budgets, manage user profiles, and
+    organize trip groups with equal/custom splits and simplified settlement plans.
+
+
+--------------------------------------------------------------------------------
+2. COMPLETE TECH STACK & ARCHITECTURE RATIONALE
+--------------------------------------------------------------------------------
+
+Layer               Technology                         Rationale
+------------------  ---------------------------------  -------------------------
+Frontend UI         React 18 + Vite 6 + Tailwind CSS   Fast component rendering,
+                    + Recharts + Lucide Icons          responsive layout, clean
+                                                       bundle chunk splitting,
+                                                       and interactive charts.
+
+Backend Framework   Python 3.13 + Django 5.2           Robust ORM, migrations,
+                    + Django REST Framework (DRF)      built-in admin, clean
+                                                       serialization, native
+                                                       Python CV/AI bindings.
+
+Image Processing    OpenCV (opencv-python-headless)    Handles thermal paper
+                    + NumPy                            grain, low-light shadows,
+                                                       upscaling small photos,
+                                                       and unsharp sharpening.
+
+OCR Engine          RapidOCR (rapidocr-onnxruntime)    Pure pip-installable ONNX
+                                                       OCR (no external system
+                                                       Tesseract .exe needed),
+                                                       fast CPU inference, high
+                                                       receipt accuracy.
+
+AI / LLM Pipeline   Groq SDK (openai/gpt-oss-120b)     Ultra-fast primary LPU
+                    Google GenAI SDK (Gemini Flash)    extraction, resilient
+                    Smart Heuristic Engine             multimodal backup, and
+                    Pydantic v2                        offline fallback + strict
+                                                       JSON schema validation.
+
+Database            Django ORM with SQLite (WAL mode)  Zero-config local DB with
+                    or PostgreSQL via DATABASE_URL     WAL concurrency; instant
+                    (psycopg2-binary + dj-database-url) switch to PostgreSQL in
+                                                       cloud production.
+
+CORS & Security     django-cors-headers                Clean preflight & credential
+                    Stateless DRF REST endpoints       support across dev (:5173)
+                    Cookie Consent Manager             and single-origin prod.
+
+Production Server   WhiteNoise + Waitress (Windows)    Serves React dist + media
+                    or Gunicorn (Linux/Docker)         + DRF APIs from one port
+                                                       with 16 worker threads.
+
+
+--------------------------------------------------------------------------------
+3. DIRECTORY STRUCTURE
+--------------------------------------------------------------------------------
+Finora/
+├── package.json                         # Root workspace convenience scripts
+├── .gitignore                           # Ignores venv, node_modules, .env, DBs, builds
+├── README.md                            # Project overview & quick start
+├── PROJECT_DOCUMENTATION.txt            # This complete technical reference
+│
+├── backend/                             # Django 5 + DRF Backend
+│   ├── config/
+│   │   ├── __init__.py
+│   │   ├── settings.py                  # DB (SQLite WAL / Postgres), CORS, WhiteNoise, Media
+│   │   ├── urls.py                      # API, /uploads, /samples, React SPA catch-all
+│   │   ├── wsgi.py
+│   │   └── asgi.py
+│   ├── receipts/
+│   │   ├── migrations/
+│   │   │   ├── __init__.py
+│   │   │   ├── 0001_initial.py          # Expense & Budget tables
+│   │   │   └── 0002_*.py                # UserProfile, TripGroup, GroupMember, GroupExpense, ExpenseSplit
+│   │   ├── services/
+│   │   │   ├── __init__.py
+│   │   │   ├── ocr.py                   # OpenCV preprocessing + RapidOCR + row grouping
+│   │   │   └── classifier.py            # Groq -> Gemini -> Heuristic + Pydantic + cross-check
+│   │   ├── __init__.py
+│   │   ├── admin.py                     # Django Admin registrations
+│   │   ├── apps.py                      # SQLite WAL PRAGMA setup + default budget seeding
+│   │   ├── models.py                    # 7 ORM models
+│   │   ├── serializers.py               # DRF input/output serializers
+│   │   ├── urls.py                      # /api/receipts/* routes
+│   │   └── views.py                     # All API endpoints & settlement calculations
+│   ├── samples/
+│   │   └── sample-sign-laban.jpg        # Built-in sample receipt image
+│   ├── uploads/
+│   │   └── .gitkeep                     # Uploaded receipt images (gitignored)
+│   ├── staticfiles/                     # Collected production static assets (gitignored)
+│   ├── .env                             # Local environment variables (gitignored)
+│   ├── .env.example                     # Template without secrets
+│   ├── manage.py
+│   ├── run_prod.py                      # Multi-threaded Waitress production entrypoint
+│   └── requirements.txt
+│
+└── frontend/                            # React 18 + Vite + Tailwind Frontend
+    ├── index.html                       # Finora title, custom SVG favicon, Google Fonts
+    ├── package.json
+    ├── postcss.config.js
+    ├── tailwind.config.js               # Midnight Ink (#182230) & Champagne Gold (#B5893D)
+    ├── vite.config.js                   # Dev proxy (/api, /uploads, /samples) & manualChunks
+    ├── dist/                            # Production Vite build (gitignored)
+    └── src/
+        ├── main.jsx
+        ├── index.css                    # Warm Ivory (#FAF8F4) base styles & tabular-nums
+        ├── App.jsx                      # ErrorBoundary + Dashboard + CookieConsent
+        ├── api.js                       # API client, media URL resolver, image compressor
+        ├── pages/
+        │   └── Dashboard.jsx            # Main layout, tabs (Expenses, Trip Planning, Budgets)
+        └── components/
+            ├── Header.jsx               # Custom Finora SVG logo, nav tabs, currency, profile
+            ├── Footer.jsx               # Brand footer + Cookie Preferences trigger
+            ├── CookieConsent.jsx        # GDPR-style cookie banner & customize modal
+            ├── ErrorBoundary.jsx        # Graceful UI error recovery screen
+            ├── SelectDropdown.jsx       # Custom styled dropdown replacing plain <select>
+            ├── ProfileModal.jsx         # Create, edit, switch, and delete user profiles
+            ├── UploadReceipt.jsx        # Camera capture, drag/drop, manual entry, review modal
+            ├── ExpenseTable.jsx         # Searchable/filterable ledger, CSV export, photo view
+            ├── CategoryChart.jsx        # Recharts donut breakdown & editable monthly budgets
+            └── TripGroups.jsx           # Trip groups, manual members, equal/custom splits, settle
+
+
+--------------------------------------------------------------------------------
+4. END-TO-END DATA FLOW
+--------------------------------------------------------------------------------
+Step 1: Capture / Upload (Frontend)
+  - User captures a bill using WebRTC `getUserMedia` (camera modal with front/rear
+    camera toggle + native `capture="environment"` fallback) or selects/drops an
+    image file.
+  - `compressReceiptImage()` in `frontend/src/api.js` downscales images larger
+    than 1800px / 1.2MB on the client before sending `multipart/form-data` to
+    `POST /api/receipts/scan`.
+
+Step 2: OpenCV Preprocessing (`backend/receipts/services/ocr.py`)
+  - Image bytes are decoded safely via `np.fromfile()` + `cv2.imdecode()`.
+  - Upscaled (`cv2.INTER_CUBIC`) if width < 1400px, or downscaled (`INTER_AREA`)
+    if width > 2400px.
+  - Converted to grayscale (`cv2.COLOR_BGR2GRAY`).
+  - Smoothed with edge-preserving `cv2.bilateralFilter()` to remove thermal paper
+    speckle without blurring digits.
+  - Shadow & lighting normalized via `cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))`.
+  - Text edges sharpened via Gaussian unsharp mask (`cv2.addWeighted`).
+
+Step 3: RapidOCR & Line Reconstruction
+  - Executed under `threading.BoundedSemaphore(3)` using a thread-safe singleton
+    `RapidOCR` instance.
+  - `_group_ocr_lines()` clusters bounding boxes sharing horizontal vertical
+    coordinates so multi-column rows (e.g., "CGST@2.5  2.5%  9.05" or
+    "Grand Total  ₹380.00") stay intact on single lines.
+  - `extract_amounts_from_ocr()` pulls unique sorted positive numbers into
+    `candidateAmounts`.
+
+Step 4: 3-Tier LLM Classification & Validation (`classifier.py`)
+  - Tier 1 (Primary): Groq `openai/gpt-oss-120b` (fallback `openai/gpt-oss-20b`,
+    `llama-3.3-70b-versatile`) with `response_format={'type': 'json_object'}` and
+    strict 15-second timeout.
+  - Tier 2 (Backup): Google Gemini (`gemini-2.5-flash`, `gemini-3.5-flash`,
+    `gemini-3.8-flash`, `gemini-2.5-pro`) via `google-genai` SDK (15s timeout).
+  - Tier 3 (Safety Net): Offline `heuristic_classify()` regex parser tuned for
+    Indian GST/CGST/SGST and international receipts.
+  - Output is validated with Pydantic (`ParsedReceiptSchema`) and dates normalized
+    to `YYYY-MM-DD`.
+  - `cross_check_total_with_ocr()` compares model total against `candidateAmounts`
+    (tolerance +/- 0.05) and flags discrepancies (`matched`, `flagged`, `warning`).
+
+Step 5: Review & Database Persistence
+  - Scan result is returned WITHOUT writing to the DB.
+  - User verifies/edits fields in the Review Modal (`UploadReceipt.jsx`) and
+    clicks "Save Expense" -> `POST /api/receipts/confirm` stores the record inside
+    `transaction.atomic()`.
+
+
+--------------------------------------------------------------------------------
+5. DATABASE SCHEMA (DJANGO ORM — backend/receipts/models.py)
+--------------------------------------------------------------------------------
+1. UserProfile (`user_profiles`):
+   - id, full_name, email, payment_handle, default_currency,
+     monthly_budget_goal, avatar_color, bio, is_active, created_at, updated_at
+
+2. Expense (`expenses`):
+   - id, merchant, expense_date, total, tax, category, raw_ocr_text, image_url,
+     confidence_score, ocr_crosscheck_status, notes, created_at
+
+3. Budget (`budgets`):
+   - id, category (unique), monthly_limit, alert_threshold, created_at, updated_at
+   - Default seeded categories: Food (12000), Travel (5000), Utilities (4000),
+     Shopping (8000), Entertainment (3000), Healthcare (4000), Other (2500).
+
+4. TripGroup (`trip_groups`):
+   - id, name, description, currency, created_at
+
+5. GroupMember (`group_members`):
+   - id, group (FK -> TripGroup), name, contact, is_self, created_at
+
+6. GroupExpense (`group_expenses`):
+   - id, group (FK -> TripGroup), title, expense_date, total, category,
+     paid_by (FK -> GroupMember), split_type ('equal' | 'custom'),
+     is_settlement (bool), notes, image_url, created_at
+
+7. ExpenseSplit (`expense_splits`):
+   - id, group_expense (FK -> GroupExpense), member (FK -> GroupMember),
+     owed_amount
+
+
+--------------------------------------------------------------------------------
+6. REST API ENDPOINTS REFERENCE
+--------------------------------------------------------------------------------
+Health & System:
+  GET    /api/health
+         -> Returns service ("Finora API"), framework, OCR engine, DB type,
+            and active primary LLM engine.
+
+Personal Receipts & Expenses:
+  POST   /api/receipts/scan
+         -> Multipart `receipt` image (<=15MB) or JSON `{ sampleReceiptPath }`.
+         -> Returns extracted review JSON (does not write to DB).
+  POST   /api/receipts/confirm
+         -> Validates and saves an expense record. Returns HTTP 201.
+  GET    /api/receipts/expenses?category=&search=&limit=100
+         -> Returns filtered expenses, `categoryStats`, and `summary`.
+  PUT    /api/receipts/expenses/<id>
+         -> Updates an existing expense.
+  DELETE /api/receipts/expenses/<id>
+         -> Deletes an expense.
+  GET    /api/receipts/export-csv
+         -> Downloads `finora-expenses.csv`.
+
+Budgets:
+  GET    /api/receipts/budgets
+         -> Returns category budgets enriched with `current_spend`, `remaining`,
+            `percentage`, `isWarning`, and `isExceeded`.
+  PUT    /api/receipts/budgets/<category>
+         -> Updates/creates monthly ceiling and alert threshold.
+
+User Profiles:
+  GET    /api/receipts/profiles
+         -> Lists all profiles and returns `activeProfile`.
+  POST   /api/receipts/profiles
+         -> Creates a new profile (and marks active if `is_active=True`).
+  PUT    /api/receipts/profiles/<id>
+         -> Updates or switches active profile.
+  DELETE /api/receipts/profiles/<id>
+         -> Deletes profile (automatically promotes next profile if active).
+
+Trip Groups & Bill Splitting:
+  GET    /api/receipts/groups
+         -> Lists all trip groups with member count, bill count, total spend.
+  POST   /api/receipts/groups
+         -> Creates a trip group with optional initial members list.
+  GET    /api/receipts/groups/<id>
+         -> Returns group detail, members, bills, per-member balances, and
+            simplified minimum-transfer settlement plan.
+  DELETE /api/receipts/groups/<id>
+         -> Deletes a trip group and its expenses.
+  POST   /api/receipts/groups/<id>/members
+         -> Manually adds one or multiple members `{ members: [{ name, contact }] }`.
+  DELETE /api/receipts/groups/<id>/members/<member_id>
+         -> Removes a member if they have no recorded bill/split history.
+  POST   /api/receipts/groups/<id>/expenses
+         -> Adds a bill paid by `paid_by_id`, split equally across
+            `participant_ids` or via `custom_splits`.
+  DELETE /api/receipts/groups/<id>/expenses/<exp_id>
+         -> Deletes a trip bill and recalculates group balances.
+  POST   /api/receipts/groups/<id>/settle
+         -> Records a direct settlement transfer between two group members.
+
+
+--------------------------------------------------------------------------------
+7. BILL SPLITTING & SETTLEMENT MATH
+--------------------------------------------------------------------------------
+Equal Splitting (Exact Cent/Paise Integrity):
+  - Totals are converted to integer minor units (`total_cents = round(total * 100)`).
+  - For `n` participants: `base = total_cents // n`, `rem = total_cents % n`.
+  - First `rem` participants receive `base + 1` cents; remaining receive `base`.
+  - Guarantees sum(splits) == total to the exact cent (no floating-point drift).
+
+Minimum-Transfer Settlement Algorithm (`_compute_group_payload`):
+  - For each member: `net_balance = paid - owed_share`.
+  - Creditors (`net > 0`) and Debtors (`net < 0`) are sorted descending by size.
+  - Greedy two-pointer matching pairs the largest debtor with the largest
+    creditor (`transfer = min(debt, credit)`), producing the shortest possible
+    list of reimbursement transfers (at most N - 1 transfers for N people).
+
+
+--------------------------------------------------------------------------------
+8. CONCURRENCY, CORS, PRIVACY & PRODUCTION HARDENING
+--------------------------------------------------------------------------------
+Multi-User Concurrency (Tested with 10 Concurrent Users):
+  1. SQLite WAL Mode (`backend/receipts/apps.py`):
+     Runs on every SQLite connection via `connection_created`:
+       PRAGMA journal_mode=WAL;
+       PRAGMA synchronous=NORMAL;
+       PRAGMA busy_timeout=30000;
+       PRAGMA foreign_keys=ON;
+       PRAGMA temp_store=MEMORY;
+  2. Atomic Transactions: All multi-row writes use `transaction.atomic()`.
+  3. Bounded OCR Queue: `BoundedSemaphore(3)` prevents memory exhaustion when
+     multiple users upload receipts simultaneously.
+  4. External API Timeouts: Groq & Gemini SDK calls enforce 15s timeouts.
+  5. Multi-Threaded WSGI: `backend/run_prod.py` runs Waitress with `threads=16`,
+     `connection_limit=200`, `channel_timeout=60`, `backlog=1024`.
+
+CORS & CSRF Configuration (`backend/config/settings.py`):
+  - `corsheaders.middleware.CorsMiddleware` is placed first in `MIDDLEWARE`.
+  - `CORS_ALLOW_CREDENTIALS = True`, explicit `CORS_ALLOW_METHODS`,
+    `CORS_ALLOW_HEADERS`, `CORS_ALLOWED_ORIGINS`, local dev origin regexes, and
+    matching `CSRF_TRUSTED_ORIGINS`.
+  - DRF `DEFAULT_AUTHENTICATION_CLASSES = []` avoids spurious SPA CSRF blocks
+    while Django Admin remains session/CSRF-protected.
+
+Privacy & Cookie Consent (`CookieConsent.jsx`):
+  - Displays a non-intrusive consent dialog with Accept All, Essential Only, and
+    Customize toggles (Essential, Preferences, Diagnostics).
+  - Persists consent in cookie `finora_cookie_consent` (SameSite=Lax, 180d) and
+    `localStorage`. Currency persistence is gated on Preferences consent.
+  - Re-openable anytime from the Footer ("Cookie Preferences").
+
+
+--------------------------------------------------------------------------------
+9. DESIGN SYSTEM & UI THEME
+--------------------------------------------------------------------------------
+Palette:
+  - Canvas Background: Warm Ivory (#FAF8F4)
+  - Card Surfaces:     Pure White (#FFFFFF) with Warm Stone border (#E5DFD3)
+  - Primary Brand:     Midnight Ink (#182230)
+  - Secondary Accent:  Antique Champagne Gold (#B5893D / #E6D4AD / #7D591E)
+  - Status Indicators: Emerald (#15803D), Ochre (#9A7029), Crimson (#BE123C)
+
+Typography:
+  - Headings: Playfair Display (serif)
+  - UI & Body: DM Sans (sans-serif)
+  - Currency & Numbers: JetBrains Mono with `tabular-nums`
+
+Custom Components:
+  - `FinoraLogo`: Bespoke Midnight Ink & Gold geometric "F" monogram SVG.
+  - `SelectDropdown`: Custom accessible dropdown replacing native `<select>`.
+
+
+--------------------------------------------------------------------------------
+10. ENVIRONMENT VARIABLES, RUNNING & DEPLOYMENT
+--------------------------------------------------------------------------------
+Required / Optional Environment Variables (`backend/.env`):
+  PORT=5001
+  DJANGO_SECRET_KEY=<random-secret-key>
+  DJANGO_DEBUG=True                          # Set False in production
+  DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1   # Add your domain in production
+  CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5001
+  ENABLE_HTTPS_SECURITY=False                # Set True behind HTTPS reverse proxy
+  GROQ_API_KEY=gsk_...
+  GEMINI_API_KEY=...
+  DATABASE_URL=                              # Optional postgresql://... URL
+
+Local Development:
+  Terminal 1: cd backend && python manage.py runserver 5001
+  Terminal 2: cd frontend && npm run dev
+
+Production Build & Run:
+  cd frontend && npm run build
+  cd ../backend && python manage.py migrate && python manage.py collectstatic --noinput
+  python run_prod.py    # Windows (Waitress on :5001)
+  # Or Linux/Docker:
+  gunicorn config.wsgi:application --bind 0.0.0.0:5001 --workers 3 --threads 4
+================================================================================
