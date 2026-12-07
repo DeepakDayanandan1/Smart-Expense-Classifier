@@ -1,10 +1,16 @@
 # ==========================================
-# Dependencies
+# Dependencies & Virtual Environments
 # ==========================================
 node_modules/
 */node_modules/
-client/node_modules/
-server/node_modules/
+frontend/node_modules/
+venv/
+.venv/
+backend/venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
 
 # ==========================================
 # Environment Variables & Secrets
@@ -12,24 +18,25 @@ server/node_modules/
 .env
 .env.local
 .env.*.local
-server/.env
-client/.env
+backend/.env
+frontend/.env
 !.env.example
-!server/.env.example
+!backend/.env.example
 
 # ==========================================
 # Production Builds & Bundler Output
 # ==========================================
 dist/
 build/
-client/dist/
+frontend/dist/
 .vite/
+backend/staticfiles/
 
 # ==========================================
 # Database & Local Runtime Data
 # ==========================================
-database.sqlite
-server/database.sqlite
+db.sqlite3
+backend/db.sqlite3
 *.sqlite
 *.sqlite3
 *.db
@@ -37,16 +44,8 @@ server/database.sqlite
 # ==========================================
 # Uploaded User Receipts (preserve .gitkeep)
 # ==========================================
-server/uploads/*
-!server/uploads/.gitkeep
-
-# ==========================================
-# Tesseract OCR Cached Models & Cache
-# ==========================================
-tessdata/
-*.traineddata
-*.traineddata.gz
-eng.traineddata*
+backend/uploads/*
+!backend/uploads/.gitkeep
 
 # ==========================================
 # Logs & Process Output
@@ -72,4 +71,3 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
-

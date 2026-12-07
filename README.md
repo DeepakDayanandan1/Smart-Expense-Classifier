@@ -1,119 +1,142 @@
 # Smart Expense Classifier + Receipt Scanner
 
-> **PROJECT 1 · AI FULL STACK**  
-> *Upload a receipt. OCR reads it. An LLM categorises it. A dashboard tracks it.*
+> **Photo in, structured expense out. No manual typing.**
 
-[![Node.js](https://img.shields.io/badge/Node.js-v22+-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![React](https://img.shields.io/badge/React-18+-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Compatible-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Gemini](https://img.shields.io/badge/Gemini_Flash-LLM_Parser-4285F4?logo=google&logoColor=white)](https://deepmind.google/technologies/gemini/)
-[![Tesseract.js](https://img.shields.io/badge/Tesseract.js-OCR_Engine-5C2D91)](https://tesseract.projectnaptha.com/)
+A full-stack AI expense tracking and receipt digitization web application built with **React**, **Django 5 + Django REST Framework**, **OpenCV + RapidOCR**, **Groq LPUs**, **Google Gemini Flash**, and **PostgreSQL / SQLite**. Capture a receipt with your camera or upload an image, inspect AI-extracted line items in a review modal, verify totals against OCR candidate numbers, and track category spending and monthly budgets on a responsive dashboard.
 
 ---
 
-## ❓ The Problem
-**Nobody logs expenses.**
-1. **Manual typing**: Users enter category, amount, and tax by hand.
-2. **Receipts pile up**: Paper fades and photos get lost in phone galleries.
-3. **No insight**: Without categories, you cannot track where money goes.
+## Core Workflow
 
-**The Solution:** Photo in, structured expense out. Zero typing.
-
----
-
-## 🛠️ Tech Stack
-- **React**: Clean minimalist dashboard, drag-and-drop receipt uploader, verification review modal, category breakdown charts.
-- **Node.js + Express**: REST API, Multer file upload handling, CSV export.
-- **PostgreSQL / SQLite**: Resilient database layer with category aggregations and monthly budget limits.
-- **Tesseract.js + Sharp**: Optical Character Recognition with blur mitigation (auto-resize to 2000px, grayscale, unsharp mask contrast enhancement).
-- **Gemini Flash**: Converts messy OCR text into clean, structured JSON (merchant, date, total, tax, category, line-items).
+1. **Capture or Upload**: Snap a live bill photo from your camera (`Take Photo`), drag-and-drop an image, or enter an expense manually.
+2. **OpenCV Preprocessing**: `backend/receipts/services/ocr.py` upscales low-resolution images, applies grayscale conversion, bilateral denoising, CLAHE shadow/contrast normalization, and unsharp-mask sharpening.
+3. **OCR Text Extraction**: `RapidOCR` extracts text lines while preserving tabular row alignment and pulls candidate monetary numbers.
+4. **3-Tier LLM Classification & Validation**: `backend/receipts/services/classifier.py` validates structured JSON (`merchant`, `date`, `total`, `tax`, `category`, `notes`) with Pydantic:
+   - **Primary**: Groq API (`openai/gpt-oss-120b` with fallback models)
+   - **Backup**: Google Gemini (`google-genai` SDK)
+   - **Offline Fallback**: Built-in Smart Heuristic parser
+5. **Cross-Check & Review Screen**: Extracted totals are verified against OCR candidate numbers and presented in an editable review modal before saving to the database.
+6. **Dashboard, Budgets & Export**: Filterable transaction history, Recharts category breakdown, editable monthly category budgets, CSV export, and GDPR-friendly Cookie Consent preferences.
 
 ---
 
-## 🔁 Data Flow Architecture
-```
-[1. Upload Receipt] ──> [2. Image Preprocessing & OCR] ──> [3. Gemini Flash LLM]
-                                                                  │
-                                                                  ▼
-[5. Dashboard Charts] <── [4. Review Screen & DB Save] <── [Cross-Check Totals]
-```
+## Tech Stack
 
-1. **Upload**: React sends image multipart payload to `POST /api/receipts/scan`.
-2. **OCR**: Sharp enhances contrast/grayscale/sharpness; Tesseract extracts text & candidate numbers.
-3. **LLM**: Gemini Flash parses merchant, date, total, tax, and categorizes into standard buckets.
-4. **Cross-Check & Review Step**: Verifies that LLM total matches OCR-detected numbers; flags discrepancies before user confirms and saves to PostgreSQL/SQLite.
-5. **Dashboard & Budget Tracking**: React fetches categorized totals, renders charts, tracks monthly budget burn rates, and enables CSV export.
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | React 18, Vite, Tailwind CSS, Recharts, Lucide Icons, Canvas Confetti |
+| **Backend API** | Python 3, Django 5, Django REST Framework, `django-cors-headers` |
+| **Image Preprocessing** | OpenCV (`opencv-python-headless`) + NumPy |
+| **OCR Engine** | RapidOCR (`rapidocr-onnxruntime`) |
+| **AI / LLM** | Groq SDK (`groq`), Google GenAI SDK (`google-genai`), Pydantic |
+| **Database** | Django ORM — Zero-config SQLite (`db.sqlite3`) or PostgreSQL via `DATABASE_URL` |
+| **Production Serving** | WhiteNoise (React `dist` + static assets), Waitress (Windows) / Gunicorn (Linux) |
 
 ---
 
-## ⚠️ Pitfalls & Mitigations Implemented
-| Pitfall | Problem | Engineering Mitigation |
-| :--- | :--- | :--- |
-| **Blurry Photos** | Poor OCR accuracy on low-res camera shots | `sharp` preprocessing pipeline: upscale width to 2000px, grayscale conversion, and unsharp mask normalization. |
-| **Invalid JSON** | LLMs occasionally wrap responses with markdown | Strict prompt schema + robust regex fence stripping & heuristic fallback parser. |
-| **Hallucinated Totals**| Never trust LLMs with arithmetic or final totals | Candidate numeric tokens extracted from OCR are cross-checked (`Math.abs(ocrNum - llmTotal) <= 0.05`). Flagged with warnings if unmatched. |
-| **Unchecked Saves** | Saving errors directly into the database | **Review Modal**: Side-by-side receipt image preview and editable fields before persisting. |
+## Project Structure
 
----
-
-## 📂 Project Structure
-```
-expense-classifier/
-├── client/
+```text
+Smart Expense Classifier/
+├── backend/
+│   ├── config/
+│   │   ├── settings.py          # Django settings, CORS, WhiteNoise, DB, security
+│   │   ├── urls.py              # API, media (/uploads, /samples), and SPA routes
+│   │   ├── wsgi.py / asgi.py
+│   ├── receipts/
+│   │   ├── services/
+│   │   │   ├── ocr.py           # OpenCV preprocessing + RapidOCR + amount extraction
+│   │   │   └── classifier.py    # Groq -> Gemini -> Heuristic + Pydantic cross-check
+│   │   ├── models.py            # Expense & Budget ORM models
+│   │   ├── serializers.py       # DRF input/output validation
+│   │   ├── views.py             # Scan, Confirm, Expenses, Budgets, CSV Export, Health
+│   │   ├── urls.py
+│   │   └── admin.py
+│   ├── samples/                 # Built-in sample receipt for quick testing
+│   ├── uploads/                 # Stored receipt images (gitignored)
+│   ├── .env.example             # Environment variable template
+│   ├── manage.py
+│   ├── run_prod.py              # Waitress production server entrypoint
+│   └── requirements.txt
+├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── UploadReceipt.jsx      # Upload zone, sample selector & review modal
-│   │   │   ├── ExpenseTable.jsx       # macOS-styled table (Swiggy, Uber, BESCOM)
-│   │   │   └── CategoryChart.jsx      # Recharts donut & monthly budget progress
-│   │   ├── pages/
-│   │   │   └── Dashboard.jsx          # Hero, KPI metrics, architecture drawer
-│   │   ├── api.js                     # REST API client
-│   │   ├── App.jsx
-│   │   ├── index.css                  # Modern high-contrast grid aesthetic
-│   │   └── main.jsx
-│   ├── package.json
-│   └── vite.config.js
-├── server/
-│   ├── src/
-│   │   ├── routes/
-│   │   │   └── receipts.js            # /scan, /confirm, /expenses, /budgets, /export-csv
-│   │   ├── services/
-│   │   │   ├── ocr.js                 # Sharp preprocessing + Tesseract engine
-│   │   │   └── classifier.js          # Gemini Flash + OCR number cross-checking
-│   │   ├── db/
-│   │   │   ├── pool.js                # PostgreSQL / SQLite universal adapter
-│   │   │   └── schema.sql             # SQL table definitions and initial seed
-│   │   └── index.js                   # Express server entry point
-│   ├── uploads/                       # User-uploaded receipt storage
-│   ├── samples/                       # Built-in instant test receipts (Swiggy, Uber, BESCOM)
-│   ├── .env                           # Environment configuration
+│   │   │   ├── CategoryChart.jsx
+│   │   │   ├── CookieConsent.jsx
+│   │   │   ├── ErrorBoundary.jsx
+│   │   │   ├── ExpenseTable.jsx
+│   │   │   ├── Footer.jsx
+│   │   │   ├── Header.jsx
+│   │   │   └── UploadReceipt.jsx
+│   │   ├── pages/Dashboard.jsx
+│   │   ├── api.js
+│   │   └── App.jsx
+│   ├── vite.config.js
 │   └── package.json
-├── README.md
-└── package.json
+├── package.json
+└── README.md
 ```
 
 ---
 
-## 🚀 Quick Start
+## Local Development Setup
 
-### 1. Backend Setup
+### 1. Backend (Django)
+
 ```bash
-cd server
-npm install
-npm start
+cd backend
+pip install -r requirements.txt
+cp .env.example .env
+# Add your GROQ_API_KEY and/or GEMINI_API_KEY in backend/.env
+python manage.py migrate
+python manage.py runserver 5001
 ```
-*Backend starts on `http://localhost:5000` with zero configuration (SQLite default, PostgreSQL optional via `.env`).*
 
-### 2. Frontend Setup
+The Django API runs at `http://localhost:5001`.
+
+### 2. Frontend (React + Vite)
+
 ```bash
-cd client
+cd frontend
 npm install
 npm run dev
 ```
-*Open `http://localhost:5173` in your browser.*
+
+Open `http://localhost:5173` (or the Vite URL printed in your terminal). Vite proxies `/api`, `/uploads`, and `/samples` to `http://127.0.0.1:5001`, and `django-cors-headers` is also configured if you connect directly via `VITE_API_URL`.
 
 ---
 
-## 📝 Resume Bullet
-> *"Built an AI expense tracker (React, Node.js, PostgreSQL) that reads receipts with OCR and auto-categorises them using an LLM."*
+## Production Deployment
 
+1. Build the React frontend and collect Django static files:
+   ```bash
+   cd frontend && npm run build
+   cd ../backend && python manage.py collectstatic --noinput
+   ```
+2. Configure production environment variables in `backend/.env`:
+   - `DJANGO_DEBUG=False`
+   - `DJANGO_SECRET_KEY=<strong-random-secret>`
+   - `DJANGO_ALLOWED_HOSTS=yourdomain.com,localhost,127.0.0.1`
+   - `CORS_ALLOWED_ORIGINS=https://yourdomain.com`
+   - `DATABASE_URL=postgresql://user:password@host:5432/dbname` *(optional; uses SQLite if omitted)*
+3. Launch the production server:
+   - **Windows**: `python run_prod.py` (Waitress WSGI)
+   - **Linux / Docker**: `gunicorn config.wsgi:application --bind 0.0.0.0:5001 --workers 3`
+
+Django + WhiteNoise serves both the `/api/...` endpoints and the production React bundle (`frontend/dist`) from a single origin.
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Service, OCR, LLM, and database status |
+| `POST` | `/api/receipts/scan` | Upload receipt or select sample -> OpenCV + OCR + LLM preview JSON |
+| `POST` | `/api/receipts/confirm` | Save user-verified or manual expense to DB |
+| `GET` | `/api/receipts/expenses` | List expenses (supports `category`, `search`, `limit`) + category totals |
+| `PUT` | `/api/receipts/expenses/:id` | Update an existing expense |
+| `DELETE` | `/api/receipts/expenses/:id` | Delete an expense |
+| `GET` | `/api/receipts/budgets` | Fetch budgets enriched with current spend & alert flags |
+| `PUT` | `/api/receipts/budgets/:category` | Update monthly budget ceiling & alert threshold |
+| `GET` | `/api/receipts/export-csv` | Download all expenses as `smart-expense-report.csv` |
