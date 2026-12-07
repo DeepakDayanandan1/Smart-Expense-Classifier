@@ -21,6 +21,9 @@ DEBUG = os.getenv('DJANGO_DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
 raw_hosts = os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1,[::1]')
 ALLOWED_HOSTS = [h.strip() for h in raw_hosts.split(',') if h.strip()]
+render_host = os.getenv('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if render_host and render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_host)
 if DEBUG and '*' not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.extend(['localhost', '127.0.0.1', '[::1]'])
 
@@ -176,7 +179,7 @@ DEFAULT_CORS_ORIGINS = [
 ]
 env_cors = os.getenv('CORS_ALLOWED_ORIGINS', '')
 CORS_ALLOWED_ORIGINS = (
-    [origin.strip() for origin in env_cors.split(',') if origin.strip()]
+    [origin.strip().rstrip('/') for origin in env_cors.split(',') if origin.strip()]
     if env_cors.strip()
     else DEFAULT_CORS_ORIGINS
 )
@@ -185,6 +188,10 @@ if DEBUG:
     CORS_ALLOWED_ORIGIN_REGEXES = [
         r'^https?://localhost(:\d+)?$',
         r'^https?://127\.0\.0\.1(:\d+)?$',
+    ]
+elif os.getenv('CORS_ALLOW_VERCEL_PREVIEWS', 'True').lower() in ('1', 'true', 'yes'):
+    CORS_ALLOWED_ORIGIN_REGEXES = [
+        r'^https://[a-zA-Z0-9-]+\.vercel\.app$',
     ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -196,6 +203,8 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
 CORS_PREFLIGHT_MAX_AGE = 86400
 
 CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
+if render_host:
+    CSRF_TRUSTED_ORIGINS.append(f'https://{render_host}')
 
 # ========================================================
 # Django REST Framework Configuration
